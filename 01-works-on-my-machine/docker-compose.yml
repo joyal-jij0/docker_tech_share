@@ -1,0 +1,7 @@
+services:
+  grade-report:
+    build: .
+    image: grade-report
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
