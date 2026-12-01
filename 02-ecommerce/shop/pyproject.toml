@@ -1,0 +1,8 @@
+[project]
+name = "dockershop-shop"
+version = "0.1.0"
+description = "DockerShop catalog and checkout service"
+requires-python = ">=3.12"
+dependencies = [
+    "flask>=3.0,<4",
+]

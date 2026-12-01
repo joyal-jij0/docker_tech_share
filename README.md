@@ -5,7 +5,7 @@ Two hands-on demos that show what Docker actually fixes.
 | Folder | What it shows |
 | --- | --- |
 | [`01-works-on-my-machine`](01-works-on-my-machine) | An app that needs Python 3.15 and Flask 3.1.3. It runs on the author's Mac, crashes on a friend's laptop, and runs everywhere with Docker. |
-| [`02-ecommerce`](02-ecommerce) | A tiny store split into 3 containers. Break the signup service and customers can still shop. |
+| [`02-ecommerce`](02-ecommerce) | A tiny store split into 3 containers. Break login and signup, and customers who are already logged in can still shop. |
 
 ## What classmates need
 
@@ -29,7 +29,7 @@ cd docker_tech_share
 | 3 min | Ask the room: "Who has heard *it works on my machine*?" |
 | 7 min | **Demo 1, break it:** everyone runs `python app.py` and it fails. |
 | 7 min | **Demo 1, fix it:** everyone runs `docker compose up` and it works on every OS. |
-| 10 min | **Demo 2:** the store, then a signup outage while shopping keeps working. |
+| 10 min | **Demo 2:** the store, then a login outage while shopping keeps working. |
 | 3 min | Show it live on the Oracle VPS, and recap. |
 
 If you have 15 minutes, skip the "manual `docker build` / `docker run`" step in Demo 1 and the crash demo in Demo 2.
