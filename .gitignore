@@ -2,3 +2,4 @@
 __pycache__/
 .venv/
 *.pyc
+02-ecommerce/.env
