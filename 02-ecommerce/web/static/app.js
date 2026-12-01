@@ -2,7 +2,7 @@ const state = {
   products: [],
   cart: JSON.parse(localStorage.getItem("cart") || "{}"),
   user: JSON.parse(localStorage.getItem("user") || "null"),
-  authTab: "login",
+  authTab: "signup",
 };
 
 const $ = (id) => document.getElementById(id);
@@ -40,14 +40,15 @@ async function refreshStatus() {
   ]);
 
   setPill("status-shop", shop.ok);
-  setPill("status-login", !auth.data.down && auth.data.login === true);
-  setPill("status-signup", !auth.data.down && auth.data.signup === true);
+  setPill("status-auth", auth.ok);
 
-  if (shop.ok && state.products.length === 0) loadProducts();
+  if (state.user && shop.ok && state.products.length === 0) loadProducts();
 }
 
 async function loadProducts() {
   const res = await api("/api/shop/products");
+  if (!state.user) return;
+  if (res.status === 401) return logout("Your session expired. Please log in again.");
   if (!res.ok) {
     $("products").innerHTML = `<div class="empty">The catalog is unavailable right now.</div>`;
     return;
@@ -66,8 +67,10 @@ function renderProducts() {
       <div class="emoji">${p.emoji}</div>
       <h4>${p.name}</h4>
       <p>${p.description}</p>
-      <div class="price">${money(p.price)}</div>
-      <button class="primary">Add to cart</button>`;
+      <div class="card-foot">
+        <span class="price">${money(p.price)}</span>
+        <button>Add</button>
+      </div>`;
     card.querySelector("button").onclick = () => changeQty(p.id, 1);
     $("products").appendChild(card);
   }
@@ -91,8 +94,8 @@ function renderCart() {
     total += p.price * qty;
     const li = document.createElement("li");
     li.innerHTML = `
-      <span>${p.emoji} ${p.name}</span>
-      <span class="qty"><button>-</button>${qty}<button>+</button></span>`;
+      <span class="name">${p.emoji} ${p.name}</span>
+      <span class="qty"><button>−</button><span>${qty}</span><button>+</button></span>`;
     const [minus, plus] = li.querySelectorAll("button");
     minus.onclick = () => changeQty(id, -1);
     plus.onclick = () => changeQty(id, 1);
@@ -101,63 +104,75 @@ function renderCart() {
 
   if (!list.children.length) list.innerHTML = `<li class="hint">Your cart is empty</li>`;
   $("cart-total").textContent = money(total);
+  $("checkout").disabled = total === 0;
 }
 
-function renderAccount() {
-  const panel = $("account");
-
-  if (state.user) {
-    panel.innerHTML = `
-      <h3>Hi, ${state.user.name} 👋</h3>
-      <p class="hint">You're logged in. Checkout keeps working even if the auth service goes down.</p>
-      <button class="link" id="logout">Log out</button>`;
-    $("logout").onclick = () => {
-      state.user = null;
-      localStorage.removeItem("user");
-      renderAccount();
-    };
-    return;
-  }
-
-  const isLogin = state.authTab === "login";
-  panel.innerHTML = `
-    <div class="tabs">
-      <button data-tab="login" class="${isLogin ? "active" : ""}">Log in</button>
-      <button data-tab="signup" class="${isLogin ? "" : "active"}">Sign up</button>
-    </div>
-    <form id="auth-form">
-      <input name="username" placeholder="Username" autocomplete="username" required>
-      <input name="password" type="password" placeholder="Password" required>
-      <button class="primary" type="submit">${isLogin ? "Log in" : "Create account"}</button>
-    </form>
-    <p class="hint">${isLogin ? "Demo accounts: alice / password, bob / password" : "Pick any username and password."}</p>`;
-
-  panel.querySelectorAll("[data-tab]").forEach((btn) => {
-    btn.onclick = () => {
-      state.authTab = btn.dataset.tab;
-      renderAccount();
-    };
+function setTab(tab) {
+  state.authTab = tab;
+  const isLogin = tab === "login";
+  document.querySelectorAll("[data-tab]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.tab === tab);
   });
-
-  $("auth-form").onsubmit = async (e) => {
-    e.preventDefault();
-    const form = new FormData(e.target);
-    const res = await api(`/api/auth/${state.authTab}`, {
-      method: "POST",
-      body: JSON.stringify({ username: form.get("username"), password: form.get("password") }),
-    });
-    if (!res.ok) return toast(res.data.error || "Something went wrong", "error");
-
-    state.user = res.data;
-    localStorage.setItem("user", JSON.stringify(state.user));
-    toast(`Welcome, ${state.user.name}!`, "ok");
-    renderAccount();
-  };
+  $("auth-title").textContent = isLogin ? "Welcome back" : "Create an account";
+  $("auth-subtitle").textContent = isLogin ? "Log in to browse the store." : "Sign up to browse the store.";
+  $("auth-submit").textContent = isLogin ? "Log in" : "Create account";
+  $("auth-hint").hidden = isLogin;
 }
+
+function render() {
+  const loggedIn = Boolean(state.user);
+  $("login-view").hidden = loggedIn;
+  $("shop-view").hidden = !loggedIn;
+  $("user").hidden = !loggedIn;
+
+  if (loggedIn) {
+    $("user-name").textContent = state.user.name;
+    $("products").innerHTML = `<div class="hint">Loading products…</div>`;
+    renderCart();
+    loadProducts();
+  } else {
+    $("auth-form").reset();
+    setTab("signup");
+  }
+}
+
+function logout(message) {
+  state.user = null;
+  state.products = [];
+  state.cart = {};
+  localStorage.removeItem("user");
+  localStorage.setItem("cart", "{}");
+  if (message) toast(message, "error");
+  render();
+}
+
+document.querySelectorAll("[data-tab]").forEach((btn) => {
+  btn.onclick = () => setTab(btn.dataset.tab);
+});
+
+$("auth-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const form = new FormData(e.target);
+  $("auth-submit").disabled = true;
+  const res = await api(`/api/auth/${state.authTab}`, {
+    method: "POST",
+    body: JSON.stringify({ username: form.get("username"), password: form.get("password") }),
+  });
+  $("auth-submit").disabled = false;
+  if (!res.ok) return toast(res.data.error || "Something went wrong", "error");
+
+  state.user = res.data;
+  localStorage.setItem("user", JSON.stringify(state.user));
+  toast(`Welcome, ${state.user.name}!`, "ok");
+  render();
+};
+
+$("logout").onclick = () => logout();
 
 $("checkout").onclick = async () => {
   const items = Object.entries(state.cart).map(([id, qty]) => ({ id, qty }));
   const res = await api("/api/shop/checkout", { method: "POST", body: JSON.stringify({ items }) });
+  if (res.status === 401) return logout("Your session expired. Please log in again.");
   if (!res.ok) return toast(res.data.error || "Checkout failed", "error");
 
   state.cart = {};
@@ -166,8 +181,6 @@ $("checkout").onclick = async () => {
   toast(`Order ${res.data.order_id} placed! Total ${money(res.data.total)}`, "ok");
 };
 
-renderAccount();
-renderCart();
-loadProducts();
+render();
 refreshStatus();
 setInterval(refreshStatus, 3000);

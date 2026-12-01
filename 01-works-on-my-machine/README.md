@@ -1,6 +1,6 @@
 # Demo 1: "It works on my machine"
 
-`app.py` is a small Grade Report web app with two requirements:
+`app.py` is a small Team Rocket Roster web app (Jessie, James, Meowth and Giovanni's Pokémon) with two requirements:
 
 - **Python 3.15** exactly. It uses `lazy import`, the built-in `frozendict`, and `*` unpacking inside comprehensions, which are all new in 3.15.
 - **Flask 3.1.3**, pinned in [`pyproject.toml`](pyproject.toml) and locked (with all its sub-dependencies) in `uv.lock`.
@@ -71,15 +71,15 @@ The [`Dockerfile`](Dockerfile) writes down the whole environment: Linux, Python 
 Your friend installs nothing except Docker:
 
 ```bash
-docker build -t grade-report .
-docker run --rm -p 8000:8000 grade-report
+docker build -t team-rocket .
+docker run --rm -p 8000:8000 team-rocket
 ```
 
 Open <http://localhost:8000>. Now the page shows `Python: 3.15.2`, `Flask: 3.1.3`, and `OS: Linux-...`, on a Windows laptop, a Mac, or a Linux box.
 
 What happened:
 
-- `docker build` read the Dockerfile, downloaded a Debian Linux image that already contains Python 3.15, ran `uv sync --locked` to install the exact versions from `uv.lock`, and copied `app.py` in. The result is an **image**.
+- `docker build` read the Dockerfile, downloaded a Debian Linux image that already contains Python 3.15, ran `uv sync --locked` to install the exact versions from `uv.lock`, and copied `app.py` and the frontend (`templates/`, `static/`) in. The result is an **image**.
 - `docker run` started a **container** from that image. `-p 8000:8000` connects port 8000 on your laptop to port 8000 inside the container.
 
 Or with Compose, which keeps the flags in [`docker-compose.yml`](docker-compose.yml):
@@ -95,8 +95,8 @@ To make the "now I'm adding Docker" moment real, ship the repo in two commits:
 
 ```bash
 # Commit 1: the app only
-git add app.py pyproject.toml uv.lock .python-version README.md
-git commit -m "Grade report app"
+git add app.py templates static pyproject.toml uv.lock .python-version README.md
+git commit -m "Team Rocket roster app"
 git push                                   # friend clones and it fails
 
 # Commit 2: introduce Docker

@@ -40,6 +40,8 @@ def health():
 
 @app.get("/api/shop/products")
 def products():
+    if not user_from_token():
+        return jsonify(error="Please log in to see products"), 401
     return jsonify(list(PRODUCTS.values()))
 
 

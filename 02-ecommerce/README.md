@@ -19,7 +19,7 @@ The interesting part is how it's split into containers:
        the shared TOKEN_SECRET          the shared TOKEN_SECRET
 ```
 
-The storefront header shows a live status light for each capability (Catalog & checkout, Login, Signup), refreshed every 3 seconds.
+The storefront header shows a live status light for each service (Shop and Auth), refreshed every 3 seconds. The catalog is only visible after logging in.
 
 ## Start it
 
@@ -35,7 +35,7 @@ Open <http://localhost:8080>. Demo accounts: `alice / password` and `bob / passw
 
 ### Scene 1: Normal day
 
-1. Browse, add items to the cart, and sign up a new user. Everything is green.
+1. Sign up a new user, browse, and add items to the cart. Everything is green.
 2. Log in as `alice` in the browser and **stay logged in**. Alice is our "existing customer".
 
 ### Scene 2: A bad deploy breaks auth
@@ -56,8 +56,8 @@ docker compose logs auth
 
 On the VPS, commit and push the change instead, then run `git pull && docker compose up -d auth` on the server.
 
-- The **Login** and **Signup** lights turn red. Bob tries to log in and gets "Login is broken right now".
-- **Catalog & checkout** stays green. Alice, who logged in during Scene 1, can still buy things.
+- The **Auth** light turns red. Bob tries to log in and gets "Login is broken right now", so he can't see the store at all.
+- **Shop** stays green. Alice, who logged in during Scene 1, can still browse and buy things.
 - Point out that `web` and `shop` were never restarted, so their uptime in `docker compose ps` didn't reset.
 - Docker does **not** restart auth here, even though it's unhealthy. The process is still running; it just answers with errors. See Scene 4.
 
@@ -69,8 +69,8 @@ Ship the hotfix: set `AUTH_BROKEN=false` and run `docker compose up -d auth` aga
 docker compose stop auth
 ```
 
-- **Login** and **Signup** both turn red. Nobody can sign up or log in.
-- Alice, who is already logged in, can **still add to the cart and check out**. Try it!
+- **Auth** turns red. Nobody can sign up or log in, so new visitors are stuck on the login screen.
+- Alice, who is already logged in, can **still browse, add to the cart, and check out**. Try it!
 
 Why? Alice's browser holds a signed token. The shop checks that signature itself using the shared secret (see `user_from_token` in [`shop/app.py`](shop/app.py)), so it never needs to call auth.
 If the shop had to ask auth "is this user valid?" on every checkout, the outage would spread to checkout too. **Docker isolates the containers, but the architecture is what stops the failure from spreading.**
@@ -92,7 +92,7 @@ docker inspect -f '{{.RestartCount}}' 02-ecommerce-auth-1
 ```
 
 On Windows PowerShell, use `curl.exe` instead of `curl`.
-When this is deployed on the VPS, classmates can hit the crash endpoint themselves and watch the Login and Signup lights blink red, then go green again.
+When this is deployed on the VPS, classmates can hit the crash endpoint themselves and watch the Auth light blink red, then go green again.
 
 What Docker heals and what it doesn't:
 

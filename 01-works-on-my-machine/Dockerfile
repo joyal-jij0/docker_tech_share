@@ -16,6 +16,8 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev
 
 COPY app.py .
+COPY templates/ templates/
+COPY static/ static/
 
 ENV PATH="/app/.venv/bin:$PATH"
 

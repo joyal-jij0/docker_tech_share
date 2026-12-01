@@ -8,29 +8,55 @@
 </head>
 <body>
   <header>
-    <div class="brand">🐳 DockerShop</div>
-    <div class="status" id="status">
-      <span class="pill" id="status-shop"><i></i>Catalog &amp; checkout</span>
-      <span class="pill" id="status-login"><i></i>Login</span>
-      <span class="pill" id="status-signup"><i></i>Signup</span>
+    <div class="brand">DockerShop</div>
+    <div class="header-right">
+      <div class="status">
+        <span class="pill" id="status-shop"><i></i>Shop</span>
+        <span class="pill" id="status-auth"><i></i>Auth</span>
+      </div>
+      <div class="user" id="user" hidden>
+        <span id="user-name"></span>
+        <button class="link" id="logout">Log out</button>
+      </div>
     </div>
   </header>
 
-  <main>
-    <section class="catalog">
+  <section id="login-view" class="login" hidden>
+    <div class="login-card">
+      <h1 id="auth-title">Create an account</h1>
+      <p class="muted" id="auth-subtitle">Sign up to browse the store.</p>
+
+      <div class="tabs">
+        <button type="button" data-tab="signup" class="active">Sign up</button>
+        <button type="button" data-tab="login">Log in</button>
+      </div>
+
+      <form id="auth-form">
+        <label>
+          Username
+          <input name="username" autocomplete="username" required>
+        </label>
+        <label>
+          Password
+          <input name="password" type="password" autocomplete="current-password" required>
+        </label>
+        <button class="primary" id="auth-submit" type="submit">Create account</button>
+      </form>
+      <p class="hint" id="auth-hint">3–20 letters, numbers or _. Password needs at least 4 characters.</p>
+    </div>
+  </section>
+
+  <main id="shop-view" hidden>
+    <section>
       <h2>Products</h2>
       <div id="products" class="grid"></div>
     </section>
 
-    <aside>
-      <div class="panel" id="account"></div>
-
-      <div class="panel">
-        <h3>Your cart</h3>
-        <ul id="cart" class="cart"></ul>
-        <div class="total">Total: <b id="cart-total">$0.00</b></div>
-        <button id="checkout" class="primary wide">Checkout</button>
-      </div>
+    <aside class="panel">
+      <h3>Cart</h3>
+      <ul id="cart" class="cart"></ul>
+      <div class="total"><span>Total</span><b id="cart-total">$0.00</b></div>
+      <button id="checkout" class="primary wide">Checkout</button>
     </aside>
   </main>
 

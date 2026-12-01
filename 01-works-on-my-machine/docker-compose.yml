@@ -1,7 +1,7 @@
 services:
-  grade-report:
+  team-rocket:
     build: .
-    image: grade-report
+    image: team-rocket
     ports:
       - "8000:8000"
     restart: unless-stopped
