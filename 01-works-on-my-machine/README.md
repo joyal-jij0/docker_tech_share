@@ -1,92 +1,175 @@
 # Demo 1: "It works on my machine"
 
-`app.py` is a small Team Rocket Roster web app (Jessie, James, Meowth and Giovanni's Pokémon) with two requirements:
+The Team Rocket Roster (Jessie, James, Meowth and Giovanni's Pokémon) is a small but realistic three-part app.
+It shows a roster stored in a database, and you can release Pokémon with the × button. Releases are saved in the database too.
 
-- **Python 3.15** exactly. It uses `lazy import`, the built-in `frozendict`, and `*` unpacking inside comprehensions, which are all new in 3.15.
-- **Flask 3.1.3**, pinned in [`pyproject.toml`](pyproject.toml) and locked (with all its sub-dependencies) in `uv.lock`.
+| Part | Folder | Tech | What your machine needs to run it |
+| --- | --- | --- | --- |
+| Frontend | [`frontend/`](frontend) | React 19, built with Vite 8 | Node.js 20.19+ or 22.12+, npm |
+| Backend | [`backend/`](backend) | Flask 3.1.3 on Python 3.15 | uv (for Python and the Python packages), plus **libpq**, the Postgres C library |
+| Database | [`db/`](db) | PostgreSQL 18 | A running Postgres server, a `rocket` user and database, and the table created by [`db/init.sql`](db/init.sql) |
 
-Dependencies are managed with [uv](https://docs.astral.sh/uv/). It runs fine on the author's Mac. On almost anyone else's machine it crashes.
+```
+browser ──> frontend (React, served by Node) ──/api──> backend (Flask) ──> db (Postgres)
+```
 
-## Act 1: It works on my machine (presenter's Mac)
+## "Can't uv already do this?"
+
+Partly, and that's the point of this demo. uv pins the Python version and the Python packages.
+This repo lets it do that: `uv run` will even download Python 3.15 for you.
+That part of "works on my machine" is solved.
+
+But only one of the three parts is Python. uv can't:
+
+- install **Node** or the frontend's packages,
+- install **libpq**, a C library that the Postgres driver loads from the operating system,
+- install, start, or configure a **Postgres server**, or create its user, database, and tables,
+- start all three in the right order and tell them where to find each other.
+
+Every one of those is a separate install with different steps on Windows, macOS, and Linux.
+**uv fixes the Python environment. Docker fixes the whole environment.**
+
+## Act 1: Run it without Docker (your friend's laptop)
+
+Your friend clones the repo and follows a typical README. Here's what happens, one terminal per part.
+
+### The backend
 
 ```bash
-cd 01-works-on-my-machine
+cd backend
 uv run app.py
 ```
 
-`uv run` finds the Python 3.15 installed on the Mac, creates `.venv`, installs Flask 3.1.3 from `uv.lock`, and starts the app.
+uv downloads Python 3.15, installs Flask and psycopg, and then the app crashes before it starts:
 
-Open <http://localhost:8000>. The page shows `Python: 3.15.2`, `Flask: 3.1.3`, and `OS: macOS-...`.
+```
+ImportError: no pq wrapper available.
+Attempts made:
+- couldn't import psycopg 'c' implementation: No module named 'psycopg_c'
+- couldn't import psycopg 'binary' implementation: No module named 'psycopg_binary'
+- couldn't import psycopg 'python' implementation: libpq library not found
+```
 
-## Act 2: It doesn't work on my friend's machine
+uv did its job perfectly. The missing piece isn't a Python package, it's a C library from the operating system.
+The fix depends on your OS: `sudo apt install libpq5` on Ubuntu, `brew install libpq` on macOS (and you may also need to tell Python where Homebrew put it), or the full Postgres installer on Windows.
 
-Your friend clones the repo and tries to run it.
+> **Presenter trick:** this crash happens on the presenter's Mac too, if Postgres was never installed there. Run it live.
 
-**With uv, but no Python 3.15 installed:**
+### The database
+
+With libpq installed, the backend starts, but the first request for data fails:
+
+```
+psycopg.OperationalError: connection failed: connection to server at "127.0.0.1", port 5432 failed: Connection refused
+	Is the server running on that host and accepting TCP/IP connections?
+```
+
+There's no database. Your friend installs PostgreSQL 18 and starts it. Next error:
+
+```
+psycopg.OperationalError: connection failed: connection to server at "127.0.0.1", port 5432 failed: FATAL:  password authentication failed for user "rocket"
+```
+
+The `rocket` user and database don't exist yet. They create them with `psql`, and get:
+
+```
+psycopg.errors.UndefinedTable: relation "pokemon" does not exist
+```
+
+The empty database has no table and no roster. They finally run `psql -U rocket -d rocket -f db/init.sql`.
+
+### The frontend
 
 ```bash
-uv run app.py
+cd frontend
+npm install
+npm run dev
 ```
 
-```
-error: No interpreter found for Python 3.15 in managed installations or search path
-
-hint: A managed Python download is available for Python 3.15, but Python downloads are set to 'never'
-```
-
-**With plain Python 3.14 or older** (`python3 app.py`, or `python app.py` on Windows), it crashes before running a single line:
+No Node at all gives `npm: command not found`. An older Node (18, still common on school and work laptops) crashes inside Vite:
 
 ```
-  File "app.py", line 8
-    lazy import platform
-         ^^^^^^
-SyntaxError: invalid syntax
+SyntaxError: The requested module 'node:util' does not provide an export named 'styleText'
+
+Node.js v18.20.8
 ```
 
-**With Python 3.15 but without uv** (running `python3.15 app.py` directly), the dependency is missing:
+Nothing in that message says "your Node is too old".
 
-```
-ModuleNotFoundError: No module named 'flask'
-```
+### The tally
 
-**Without uv or Python at all**, they get `uv: command not found`, `'python' is not recognized`, or the Microsoft Store opens.
+To run one small app without Docker, your friend installed Node, uv, libpq, and a Postgres server.
+They also created a database user, ran a SQL script, kept three terminals open, and kept ports 5000, 5432 and 8000 free.
+They had to do it differently on every OS and match the versions the author happened to have.
+Then a second classmate starts over from zero.
 
-> **Presenter trick:** you can show the failure on your own Mac too. macOS still ships an old Python, so run
-> `/usr/bin/python3 app.py` (Python 3.9) and you get the same `SyntaxError`.
+> **Discussion:** What if your friend already has Postgres 14 installed for another class? Or another app already using port 5432? Or Node 18 for a different project?
 
-> **Discussion:** "Just install Python 3.15!" Now your friend has to install a new Python, maybe break their other projects that need 3.12, install uv, and hope nothing else on their machine is different.
-> Then multiply that by every developer, CI server, and production machine.
+## Act 2: `docker compose up`
 
-### About `python-downloads = "never"`
-
-By default uv would *download Python 3.15 automatically*, and `uv run app.py` would just work on your friend's machine.
-[`pyproject.toml`](pyproject.toml) turns that off so the demo fails the way most real projects do.
-
-That's worth mentioning in class: **uv fixes the Python version, Docker fixes the whole environment.**
-uv can't install system libraries (like `libpq` for Postgres or `ffmpeg`), fix OS differences, or run a database next to your app. A container packages all of that.
-
-## Act 3: Add a Dockerfile, and it works everywhere
-
-The [`Dockerfile`](Dockerfile) writes down the whole environment: Linux, Python 3.15, uv, the locked dependencies, and the command to start the app.
 Your friend installs nothing except Docker:
 
 ```bash
-docker build -t team-rocket .
-docker run --rm -p 8000:8000 team-rocket
+cd 01-works-on-my-machine
+docker compose up --build      # add -d to run in the background
 ```
 
-Open <http://localhost:8000>. Now the page shows `Python: 3.15.2`, `Flask: 3.1.3`, and `OS: Linux-...`, on a Windows laptop, a Mac, or a Linux box.
+Open <http://localhost:8000>. The roster loads from Postgres, on a Windows laptop, a Mac, or a Linux box.
 
-What happened:
+What [`docker-compose.yml`](docker-compose.yml) did:
 
-- `docker build` read the Dockerfile, downloaded a Debian Linux image that already contains Python 3.15, ran `uv sync --locked` to install the exact versions from `uv.lock`, and copied `app.py` and the frontend (`templates/`, `static/`) in. The result is an **image**.
-- `docker run` started a **container** from that image. `-p 8000:8000` connects port 8000 on your laptop to port 8000 inside the container.
+| Service | Built from | What's inside |
+| --- | --- | --- |
+| `frontend` | [`frontend/Dockerfile`](frontend/Dockerfile) | A Node 24 image that runs `npm ci` and `npm run build`, then serves the built app with `vite preview`. Vite also forwards `/api` requests to the backend, using the same proxy setting as local development. |
+| `backend` | [`backend/Dockerfile`](backend/Dockerfile) | Debian Linux with Python 3.15, **libpq installed with `apt-get`**, and the exact packages from `uv.lock`. |
+| `db` | The official `postgres:18-alpine` image | Postgres creates the `rocket` user and database from environment variables, and runs [`db/init.sql`](db/init.sql) the first time it starts. |
 
-Or with Compose, which keeps the flags in [`docker-compose.yml`](docker-compose.yml):
+Compose also:
+
+- **starts them in order**: the backend waits until Postgres passes its health check,
+- puts them on a **private network** where they find each other by service name (the backend connects to `db:5432`, and the frontend to `backend:5000`),
+- publishes **only port 8000** to your laptop. Postgres and Flask aren't reachable from outside, and they can't clash with a Postgres you already have installed.
+
+Stop everything with:
 
 ```bash
-docker compose up --build      # add -d to run in the background
 docker compose down
+```
+
+## Act 3: Things to try live
+
+**Data survives restarts.** Release a Pokémon with the × button, then:
+
+```bash
+docker compose down
+docker compose up -d
+```
+
+It's still gone. The database files live in a Docker **volume** (`pgdata`), not inside the container.
+To wipe the data and get the full roster back from `init.sql`:
+
+```bash
+docker compose down -v
+```
+
+**Use Postgres without installing Postgres:**
+
+```bash
+docker compose exec db psql -U rocket -c "SELECT name, trainer, level FROM pokemon ORDER BY level DESC;"
+```
+
+**Break one part, keep the rest:**
+
+```bash
+docker compose stop backend    # the page still loads, but shows "API error"
+docker compose start backend   # refresh, and it's back
+```
+
+**See what's running:**
+
+```bash
+docker compose ps
+docker compose logs -f backend
 ```
 
 ## Running the demo with a friend: suggested git flow
@@ -95,18 +178,23 @@ To make the "now I'm adding Docker" moment real, ship the repo in two commits:
 
 ```bash
 # Commit 1: the app only
-git add app.py templates static pyproject.toml uv.lock .python-version README.md
+git add README.md db/init.sql \
+        backend/app.py backend/pyproject.toml backend/uv.lock backend/.python-version \
+        frontend/index.html frontend/package.json frontend/package-lock.json frontend/vite.config.js frontend/src
 git commit -m "Team Rocket roster app"
-git push                                   # friend clones and it fails
+git push                                   # friend clones and spends the afternoon on Act 1
 
 # Commit 2: introduce Docker
-git add Dockerfile docker-compose.yml .dockerignore
-git commit -m "Add Dockerfile"
+git add docker-compose.yml \
+        backend/Dockerfile backend/.dockerignore \
+        frontend/Dockerfile frontend/.dockerignore
+git commit -m "Add Docker"
 git push                                   # friend runs git pull, then docker compose up, and it works
 ```
 
 ## Questions to ask the class
 
-- Who had Python 3.15 installed? Who had *any* Python installed? Who had uv?
-- Why did the `SyntaxError` happen before Flask was even imported? (Python parses the whole file before running it.)
-- Run `docker image ls`. How big is the image? Is that a fair trade for "works everywhere"?
+- Who had Node installed? Which version? Who had Postgres? Who had libpq and knew what it was?
+- uv installed Python 3.15 automatically. Why couldn't it install libpq too? (It's a C library from the OS, not a Python package.)
+- Why doesn't the backend's `DATABASE_URL` say `localhost`? (Inside its container, `localhost` is the backend container itself. Postgres is a different container, called `db`.)
+- Run `docker image ls`. How big are the three images? Is that a fair trade for "works everywhere"?

@@ -1,7 +1,47 @@
 services:
-  team-rocket:
-    build: .
-    image: team-rocket
+  # React app, built and served by Node. The only port published to your laptop.
+  frontend:
+    build: ./frontend
+    environment:
+      API_URL: http://backend:5000
     ports:
       - "8000:8000"
+    depends_on:
+      - backend
     restart: unless-stopped
+
+  # Flask API on Python 3.15, with libpq installed from Debian.
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql://rocket:prepare-for-trouble@db:5432/rocket
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/api/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+
+  # Postgres 18. init.sql creates the table and the starting roster on first boot.
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: rocket
+      POSTGRES_PASSWORD: prepare-for-trouble
+      POSTGRES_DB: rocket
+    volumes:
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - pgdata:/var/lib/postgresql
+    restart: unless-stopped
+    healthcheck:
+      # Over TCP, so the temporary socket-only server that runs init.sql doesn't count as ready.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U rocket -d rocket"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  pgdata:

@@ -1,7 +1,10 @@
-# Pin the exact runtime and dependencies the app was written for. Anyone who
-# builds this image gets Python 3.15 + Flask 3.1.3 on Debian Linux, no matter
-# what is (or isn't) installed on their laptop.
 FROM python:3.15-slim
+
+# libpq is a C library from the Postgres project, not a Python package.
+# uv/pip can't install it; the OS package manager has to.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libpq5 \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY --from=ghcr.io/astral-sh/uv:0.13.10 /uv /uvx /bin/
 
@@ -16,11 +19,9 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev
 
 COPY app.py .
-COPY templates/ templates/
-COPY static/ static/
 
 ENV PATH="/app/.venv/bin:$PATH"
 
-EXPOSE 8000
+EXPOSE 5000
 
 CMD ["python", "app.py"]
