@@ -15,13 +15,6 @@ RUN uv sync --locked --no-dev
 # Copy the code and user data (editing these won't re-run the install above)
 COPY app.py users.json ./
 
-# Version label, chosen at build time: docker build --build-arg VERSION=v2 ...
-ARG VERSION=v1
-# Simulated bug switch, also chosen at build time (true = login/signup break)
-ARG AUTH_BROKEN=false
-# Bake both into the image, so every container from this image behaves the same
-ENV APP_VERSION=$VERSION AUTH_BROKEN=$AUTH_BROKEN
-
 # Use the virtualenv's Python, and print logs right away instead of buffering
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1
 

@@ -28,7 +28,7 @@ services:
 
   # Signup + login. This is the service we upgrade (and break) during the demo
   auth:
-    # Change this tag and redeploy to ship a new version: v1 -> v2 -> v3
+    # Change this tag and redeploy to ship a new version: v1 -> v2
     image: dockershop-auth:v1
     # Load TOKEN_SECRET from .env, the secret shop and auth share
     env_file: .env

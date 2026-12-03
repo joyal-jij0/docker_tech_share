@@ -29,10 +29,10 @@ cd docker_tech_share
 | 3 min | Ask the room: "Who has heard *it works on my machine*?" |
 | 7 min | **Demo 1, break it:** try to run the frontend, backend, and database without Docker, and hit one missing piece after another. |
 | 7 min | **Demo 1, fix it:** everyone runs `docker compose up` and all three containers start on every OS. |
-| 10 min | **Demo 2:** the store, a good update (v1 → v2), a broken update (v3) that Swarm rolls back on its own, then an auth outage while shopping keeps working. |
+| 10 min | **Demo 2:** the store on v1, a merged PR that ships a broken v2 that Swarm rolls back on its own, then an auth outage while shopping keeps working. |
 | 3 min | Show it live on the Oracle VPS, and recap. |
 
-If you have 15 minutes, only show the backend's libpq crash in Demo 1, and only the broken v3 update in Demo 2.
+If you have 15 minutes, only show the backend's libpq crash in Demo 1, and only the broken v2 PR in Demo 2.
 If you have 45-60 minutes, let classmates deploy Demo 2 to their own machines and ship their own broken version.
 
 ## Docker Explanation (Ayman)

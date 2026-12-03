@@ -9,9 +9,8 @@ from flask import Flask, jsonify, request
 
 app = Flask(__name__)
 
-TOKEN_SECRET = os.environ.get("TOKEN_SECRET", "dev-secret").encode()
-APP_VERSION = os.environ.get("APP_VERSION", "dev")
-AUTH_BROKEN = os.environ.get("AUTH_BROKEN", "false").lower() == "true"
+APP_VERSION = "v1"
+TOKEN_SECRET = os.environ.get("TOKEN_SECRET", "")
 
 # Demo only: plaintext passwords, kept in memory. New signups disappear when the
 # container is recreated.
@@ -20,29 +19,24 @@ with open(os.path.join(os.path.dirname(__file__), "users.json")) as f:
 
 
 def make_token(username):
-    signature = hmac.new(TOKEN_SECRET, username.encode(), hashlib.sha256).hexdigest()
+    signature = hmac.new(TOKEN_SECRET.encode(), username.encode(), hashlib.sha256).hexdigest()
     return f"{username}:{signature}"
 
 
 @app.get("/api/auth/health")
 def health():
+    # Without the secret, shop would reject every token auth hands out
+    ready = bool(TOKEN_SECRET)
+    if not ready:
+        app.logger.error("TOKEN_SECRET is not set, can't sign login tokens")
     body = jsonify(service="auth", version=APP_VERSION,
-                   status="degraded" if AUTH_BROKEN else "ok",
-                   signup=not AUTH_BROKEN, login=not AUTH_BROKEN,
+                   status="ok" if ready else "TOKEN_SECRET is not set",
                    container=socket.gethostname())
-    return body, (503 if AUTH_BROKEN else 200)
-
-
-def broken_response(action):
-    app.logger.error("%s failed: simulated bug in %s (AUTH_BROKEN=true)", action, APP_VERSION)
-    return jsonify(error=f"{action} is broken right now. Our engineers are on it!"), 500
+    return body, (200 if ready else 503)
 
 
 @app.post("/api/auth/signup")
 def signup():
-    if AUTH_BROKEN:
-        return broken_response("Signup")
-
     data = request.get_json(silent=True) or {}
     username = (data.get("username") or "").strip().lower()
     password = data.get("password") or ""
@@ -61,9 +55,6 @@ def signup():
 
 @app.post("/api/auth/login")
 def login():
-    if AUTH_BROKEN:
-        return broken_response("Login")
-
     data = request.get_json(silent=True) or {}
     username = (data.get("username") or "").strip().lower()
     password = data.get("password") or ""

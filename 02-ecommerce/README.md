@@ -20,7 +20,7 @@ The interesting part is how it's split into containers, and how a bad release ge
 ```
 
 The storefront header shows a live status light for each service, refreshed every 3 seconds.
-The Auth light also shows which **version** of the auth image is answering, for example `Auth v2`.
+The Auth light also shows which **version** of the auth image is answering, for example `Auth v1`.
 The catalog is only visible after logging in.
 
 ## Images vs. containers (the idea behind this demo)
@@ -38,7 +38,7 @@ The file is still called `docker-compose.yml` and uses the same format; Swarm ju
 | --- | --- |
 | [`web/Dockerfile`](web/Dockerfile) | nginx serving the storefront and routing `/api/*` |
 | [`shop/Dockerfile`](shop/Dockerfile) | Python + uv, runs the shop API |
-| [`auth/Dockerfile`](auth/Dockerfile) | Same as shop, plus two build arguments: `VERSION` (the label) and `AUTH_BROKEN` (the simulated bug) |
+| [`auth/Dockerfile`](auth/Dockerfile) | Same as shop, runs the auth API (its version label is `APP_VERSION` in [`auth/app.py`](auth/app.py)) |
 | [`docker-compose.yml`](docker-compose.yml) | The Swarm stack: which image tag each service runs, health checks, and the rollback rules |
 
 Every line has a comment explaining it.
@@ -59,7 +59,7 @@ docker swarm init                                  # makes this machine a 1-node
 
 docker build -t dockershop-web:v1  ./web
 docker build -t dockershop-shop:v1 ./shop
-docker build -t dockershop-auth:v1 ./auth          # VERSION defaults to v1
+docker build -t dockershop-auth:v1 ./auth
 
 docker stack deploy -c docker-compose.yml dockershop
 docker service ls                                  # all three should say 1/1
@@ -69,7 +69,7 @@ Open <http://localhost:8080>. Demo accounts: `alice / password` and `bob / passw
 
 If you already ran `docker swarm init` before, it just says the node is already part of a swarm. That's fine.
 
-> **Tip:** build v2 and v3 (the commands in Scenes 2 and 3) before the talk too, so you don't wait on builds on stage. Building them again live is still fast, because only the last layers change.
+> **Tip:** Building v2 live on stage only takes a few seconds. The dependency layers are cached from v1, so only the `COPY app.py` layer is rebuilt.
 
 ## Demo script
 
@@ -79,72 +79,63 @@ Keep two things visible: the browser, and a terminal in `02-ecommerce`.
 
 1. Point at the header: **Shop** and **Auth v1** are green.
 2. Sign up a new user, browse, and add items to the cart.
-3. Log in as `alice` in the browser and **stay logged in** (you'll need her in Scene 4).
+3. Log in as `alice` in the browser and **stay logged in** (you'll need her in Scene 3).
 
-### Scene 2: Ship a good update (v1 → v2)
+### Scene 2: Merge a PR that breaks auth (v1 → v2) and watch it roll back
 
-Build the new version. Same code, new tag, new version label:
+A teammate opened a pull request from the `rename-token-secret` branch: *"Release auth v2: rename TOKEN_SECRET to AUTH_TOKEN_SECRET"*. It changes two files:
 
-```bash
-docker build --build-arg VERSION=v2 -t dockershop-auth:v2 ./auth
-```
+- [`auth/app.py`](auth/app.py): bumps `APP_VERSION` to `v2` and reads the signing secret from `AUTH_TOKEN_SECRET` instead of `TOKEN_SECRET`.
+- [`docker-compose.yml`](docker-compose.yml): changes the auth image tag to `dockershop-auth:v2`.
 
-In [`docker-compose.yml`](docker-compose.yml), change the auth image tag:
+It worked on their laptop, because they renamed the variable in their own `.env`. But `.env` isn't in git, so the server's `.env` still says `TOKEN_SECRET`. v2 starts without a secret, and its health check returns 503.
 
-```yaml
-    image: dockershop-auth:v2
-```
+1. Open the PR on GitHub and show the diff. It looks harmless. Merge it.
+2. On the server, pull the merged code, build the image the compose file now asks for, and deploy. `--detach=false` makes the command show the rollout live:
 
-Redeploy. `--detach=false` makes the command show the rollout live:
-
-```bash
-docker stack deploy --detach=false -c docker-compose.yml dockershop
-```
-
-- Swarm starts the v2 container **next to** v1 (`order: start-first`), waits until v2 is healthy, then removes v1.
-- The header changes from **Auth v1** to **Auth v2** without ever turning red. No downtime.
-- Only auth was touched: `docker service ls` still shows web and shop on v1.
-
-```bash
-docker service ps dockershop_auth    # v2 Running, v1 Shutdown: Swarm keeps the history
-```
-
-### Scene 3: Ship a broken update (v2 → v3) and watch it roll back
-
-Someone ships a bug. We simulate it by baking `AUTH_BROKEN=true` into the v3 image, so in that image login, signup, and the health check all fail:
-
-```bash
-docker build --build-arg VERSION=v3 --build-arg AUTH_BROKEN=true -t dockershop-auth:v3 ./auth
-```
-
-Change the tag to `dockershop-auth:v3` in `docker-compose.yml`, and deploy again:
-
-```bash
-docker stack deploy --detach=false -c docker-compose.yml dockershop
-```
+   ```bash
+   git pull
+   docker build -t dockershop-auth:v2 ./auth
+   docker stack deploy --detach=false -c docker-compose.yml dockershop
+   ```
 
 What happens over about 30 to 50 seconds:
 
-1. Swarm starts a v3 container next to the running v2 container.
-2. v3's health check fails twice in a row, so Docker marks it **unhealthy**. Swarm never sends it any traffic.
+1. Swarm starts a v2 container **next to** the running v1 container (`order: start-first`).
+2. v2's health check fails twice in a row, so Docker marks it **unhealthy**. Swarm never sends it any traffic.
 3. Because that happened inside the `monitor: 30s` window, the update counts as failed, and `failure_action: rollback` kicks in.
 4. The terminal prints `rollback: update rolled back due to failure ...`.
 
-Meanwhile the browser keeps showing a green **Auth v2** the whole time. Customers never saw the broken release.
+Meanwhile the browser keeps showing a green **Auth v1** the whole time. Customers never saw the broken release.
+Only auth was touched: `docker service ls` still shows web and shop as they were.
 
 Show the evidence:
 
 ```bash
 docker service ps dockershop_auth
 docker service inspect dockershop_auth --format '{{.Spec.TaskTemplate.ContainerSpec.Image}} -> {{.UpdateStatus.State}}'
-docker service logs dockershop_auth 2>&1 | grep 503   # v3's failed health checks (Flask logs to stderr)
+docker service logs dockershop_auth 2>&1 | grep TOKEN_SECRET   # why v2 failed its health check
 ```
 
-`docker service ps` shows v3 as `Failed`/`Shutdown` and v2 still `Running`. The inspect command prints `dockershop-auth:v2 -> rollback_completed`.
+`docker service ps` shows v2 as `Failed`/`Shutdown` and v1 still `Running`. The inspect command prints `dockershop-auth:v1 -> rollback_completed`.
 
-**Point out the catch:** `docker-compose.yml` still says `v3`. Swarm rolled back what's *running*, not your file. If you deploy again without fixing it, you ship the bug again. Set the tag back to `v2` (or build a fixed `v4`) before the next deploy.
+**Point out the catch:** `docker-compose.yml` on `main` still says `v2`. Swarm rolled back what's *running*, not your code. If anyone deploys `main` again, they ship the bug again. Fix it the way you would for real: click **Revert** on the merged PR, merge the revert, then on the server:
 
-### Scene 4: The whole auth service goes down
+```bash
+git pull
+docker stack deploy --detach=false -c docker-compose.yml dockershop   # back on v1, nothing to roll back
+```
+
+> **Rehearsing:** you can only merge the PR once. To rehearse without merging, pull the PR's two files onto the server, run the build and deploy from step 2, then put `main`'s files back:
+>
+> ```bash
+> git fetch origin
+> git checkout origin/rename-token-secret -- auth/app.py docker-compose.yml
+> # ... build and deploy as in step 2 ...
+> git checkout main -- auth/app.py docker-compose.yml
+> ```
+
+### Scene 3: The whole auth service goes down
 
 ```bash
 docker service scale dockershop_auth=0
@@ -168,7 +159,7 @@ Swarm only knows a release is bad if the new container **crashes** or **fails it
 
 | Situation | Rolled back automatically? |
 | --- | --- |
-| New image fails its health check (our v3) | Yes |
+| New image fails its health check (our v2) | Yes |
 | New image crashes on startup (for example a syntax error) | Yes |
 | Any other setting changed in `docker-compose.yml` breaks it (an environment variable, a command) | Yes, Swarm versions the whole service, not just the image |
 | The bug breaks login but `/health` still says OK | No, Swarm thinks everything is fine. Roll back by hand: `docker service rollback dockershop_auth` |
