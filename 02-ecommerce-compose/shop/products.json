@@ -1,0 +1,8 @@
+[
+  { "id": "p1", "name": "Container Coffee Mug", "emoji": "☕", "price": 12.99, "description": "Holds exactly one isolated beverage." },
+  { "id": "p2", "name": "Whale Plushie", "emoji": "🐳", "price": 24.5, "description": "The official mascot. Very huggable." },
+  { "id": "p3", "name": "Mechanical Keyboard", "emoji": "⌨️", "price": 89.0, "description": "Loud enough to wake up your roommate." },
+  { "id": "p4", "name": "Rubber Duck", "emoji": "🦆", "price": 4.99, "description": "Senior debugging engineer." },
+  { "id": "p5", "name": "Noise-Cancelling Headphones", "emoji": "🎧", "price": 149.0, "description": "Block out the 'works on my machine' complaints." },
+  { "id": "p6", "name": "Laptop Stickers Pack", "emoji": "🏷️", "price": 7.5, "description": "Docker, Linux, Python and more." }
+]

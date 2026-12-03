@@ -6,6 +6,7 @@ Two hands-on demos that show what Docker actually fixes.
 | --- | --- |
 | [`01-works-on-my-machine`](01-works-on-my-machine) | A React + Flask + Postgres app. uv handles the Python part, but running it without Docker still means installing Node, libpq, and a Postgres server by hand. With Docker it's one `docker compose up`. |
 | [`02-ecommerce`](02-ecommerce) | A tiny store split into 3 containers on Docker Swarm. Ship versioned auth images: a good update goes out with no downtime, and a broken one is rolled back to the previous version automatically. Then take auth down completely, and customers who are already logged in can still shop. |
+| [`02-ecommerce-compose`](02-ecommerce-compose) | The same store on plain Docker Compose, no Swarm, on port 8081. Each service is its own container: ship the same broken auth release and the Auth light goes red while the shop keeps working. Nothing rolls it back, which sets up the Swarm version. |
 
 ## What classmates need
 

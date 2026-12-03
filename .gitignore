@@ -5,3 +5,4 @@ __pycache__/
 node_modules/
 dist/
 02-ecommerce/.env
+02-ecommerce-compose/.env

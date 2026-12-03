@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DockerShop</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <div class="brand">DockerShop</div>
+    <div class="header-right">
+      <div class="status">
+        <span class="pill" id="status-shop"><i></i>Shop</span>
+        <span class="pill" id="status-auth"><i></i>Auth <b id="auth-version"></b></span>
+      </div>
+      <div class="user" id="user" hidden>
+        <span id="user-name"></span>
+        <button class="link" id="logout">Log out</button>
+      </div>
+    </div>
+  </header>
+
+  <section id="login-view" class="login" hidden>
+    <div class="login-card">
+      <h1 id="auth-title">Create an account</h1>
+      <p class="muted" id="auth-subtitle">Sign up to browse the store.</p>
+
+      <div class="tabs">
+        <button type="button" data-tab="signup" class="active">Sign up</button>
+        <button type="button" data-tab="login">Log in</button>
+      </div>
+
+      <form id="auth-form">
+        <label>
+          Username
+          <input name="username" autocomplete="username" required>
+        </label>
+        <label>
+          Password
+          <input name="password" type="password" autocomplete="current-password" required>
+        </label>
+        <button class="primary" id="auth-submit" type="submit">Create account</button>
+      </form>
+      <p class="hint" id="auth-hint">3–20 letters, numbers or _. Password needs at least 4 characters.</p>
+    </div>
+  </section>
+
+  <main id="shop-view" hidden>
+    <section>
+      <h2>Products</h2>
+      <div id="products" class="grid"></div>
+    </section>
+
+    <aside class="panel">
+      <h3>Cart</h3>
+      <ul id="cart" class="cart"></ul>
+      <div class="total"><span>Total</span><b id="cart-total">$0.00</b></div>
+      <button id="checkout" class="primary wide">Checkout</button>
+    </aside>
+  </main>
+
+  <div id="toasts"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

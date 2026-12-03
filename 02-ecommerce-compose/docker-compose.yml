@@ -1,0 +1,46 @@
+# Plain Docker Compose, no Swarm. Build and start everything with:
+#   docker compose up -d --build
+
+services:
+  # Public entrypoint: serves the storefront and routes /api/* to shop or auth
+  web:
+    # Build the image from web/Dockerfile
+    build: ./web
+    # Publish port 8081 on this machine to port 80 inside the container
+    # (8080 is taken by the Swarm version of this demo)
+    ports:
+      - "8081:80"
+    # Start the container again if it crashes or the machine reboots
+    restart: unless-stopped
+
+  # Catalog + checkout. Verifies login tokens itself and never calls auth
+  shop:
+    # Build the image from shop/Dockerfile
+    build: ./shop
+    # Load TOKEN_SECRET from .env, the secret shop and auth share
+    env_file: .env
+    restart: unless-stopped
+    # How Docker decides whether the container is healthy
+    healthcheck:
+      # Command run inside the container; it fails unless the health URL returns 2xx
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/api/shop/health')"]
+      # Run the check every 5 seconds
+      interval: 5s
+      # 2 failed checks in a row mark the container unhealthy
+      retries: 2
+
+  # Signup + login. This is the service we break during the demo
+  auth:
+    # Build the image from auth/Dockerfile
+    build: ./auth
+    # Load TOKEN_SECRET from .env, the secret shop and auth share
+    env_file: .env
+    restart: unless-stopped
+    # How Docker decides whether the container is healthy
+    healthcheck:
+      # Command run inside the container; it fails unless the health URL returns 2xx
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/api/auth/health')"]
+      # Run the check every 5 seconds
+      interval: 5s
+      # 2 failed checks in a row mark the container unhealthy
+      retries: 2

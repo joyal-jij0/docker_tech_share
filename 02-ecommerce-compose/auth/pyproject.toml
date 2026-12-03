@@ -1,0 +1,8 @@
+[project]
+name = "dockershop-auth"
+version = "0.1.0"
+description = "DockerShop signup and login service"
+requires-python = ">=3.12"
+dependencies = [
+    "flask>=3.0,<4",
+]
