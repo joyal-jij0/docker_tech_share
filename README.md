@@ -68,6 +68,10 @@ If you have 45-60 minutes, let classmates deploy Demo 2 to their own machines an
     - This means that we can set up our own hosting service, and we will now show you how to!
 
 ## Dean and Michael
+- Live coding Dockerfile, compose, and dockerignore
+- Dockerfile contains instructions used to build
+- Docker compose defines all the services(containers) used for the application
+- Dockerignore shows which files should be excluded when building the dockerimage
 
 ## Joyal
 
