@@ -35,7 +35,43 @@ cd docker_tech_share
 If you have 15 minutes, only show the backend's libpq crash in Demo 1, and skip the crash demo in Demo 2.
 If you have 45-60 minutes, let classmates deploy Demo 2 to their own machines and try the chaos endpoint.
 
-## Key takeaways for the recap
+## Docker Explanation (Ayman)
+### Tie back to hook
+- The problem we just solved was an operating system problem
+- Recall from 4061; a kernel is the bridge between processes and the hardware
+    - Processes ask the kernel for CPU, memory, files and network through system calls
+    - Thanks to the kernel, programs don't have to worry about the hardware they're running on
+    - What thjey do havew to worry about is everything above the kernel, including libraries, runtimes, and services; this is called the environment
+    - Becuase I didn't have the exact version of every component in the environment installed on my machine, I was not able to run the code
+- Docker fixes this by shipping the app together with its entire environment and sharing only the host's kernel
+- This allows you to run any code on any system with a docker-compatable os
+- There are two things that make this possible: Images and Containers (these are not specific to docker)
+
+### What is an image
+- A recipe for your project 
+- This is a read-only package of the environment required to run your code
+- With one image, you can create one or multiple containers to run your code
+- Remember the Dockerfile? That is our recipe; it defines the environent
+- The image can then be 
+
+### What is a container
+- The meal that comes from the recipe; this is what actually runs the code
+- A linux process that is only able to access the things it needs to run your code
+- This makes it more lightweight than a VM
+- Uses the hosts' kernel, so we don't need to boot a second OS
+- With multiple containers you can do more than just run code on any machine
+
+### Transition to second demo
+- Deployment
+    - Render, vercel, and pretty much every other hosting service uses containers on the beckend
+    - These services don't know the first thing about your environment, and they don't have to thanks to containers
+    - This means that we can set up our own hosting service, and we will now show you how to!
+
+## Dean and Michael
+
+## Joyal
+
+## Key takeaways for the recap (Dean)
 
 1. **An image packages the environment, not just the code.** Language runtimes, OS libraries like libpq, dependencies, and config are all baked in. Tools like uv pin one language; Docker pins everything.
 2. **A container is a running instance of an image.** Same image means the same behavior on Windows, macOS, Linux, or a cloud VPS.
