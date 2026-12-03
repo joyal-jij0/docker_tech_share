@@ -9,8 +9,8 @@ from flask import Flask, jsonify, request
 
 app = Flask(__name__)
 
-APP_VERSION = "v1"
-TOKEN_SECRET = os.environ.get("TOKEN_SECRET", "")
+APP_VERSION = "v2"
+TOKEN_SECRET = os.environ.get("AUTH_TOKEN_SECRET", "")
 
 # Demo only: plaintext passwords, kept in memory. New signups disappear when the
 # container is recreated.
@@ -28,9 +28,9 @@ def health():
     # Without the secret, shop would reject every token auth hands out
     ready = bool(TOKEN_SECRET)
     if not ready:
-        app.logger.error("TOKEN_SECRET is not set, can't sign login tokens")
+        app.logger.error("AUTH_TOKEN_SECRET is not set, can't sign login tokens")
     body = jsonify(service="auth", version=APP_VERSION,
-                   status="ok" if ready else "TOKEN_SECRET is not set",
+                   status="ok" if ready else "AUTH_TOKEN_SECRET is not set",
                    container=socket.gethostname())
     return body, (200 if ready else 503)
 
