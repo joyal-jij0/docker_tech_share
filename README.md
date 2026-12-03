@@ -75,11 +75,19 @@ If you have 45-60 minutes, let classmates deploy Demo 2 to their own machines an
 
 ## Joyal
 
-## Key takeaways for the recap (Dean)
-
+## Recap(Dean)
+- Summary
 1. **An image packages the environment, not just the code.** Language runtimes, OS libraries like libpq, dependencies, and config are all baked in. Tools like uv pin one language; Docker pins everything.
 2. **A container is a running instance of an image.** Same image means the same behavior on Windows, macOS, Linux, or a cloud VPS.
 3. **Compose runs multi-container apps** with one file and one command.
 4. **Separate containers make it easy to restart, redeploy, or roll back one service without touching the others.**
 5. **Version images, not containers.** Every release is a new image tag. With Swarm, a release that fails its health check is rolled back to the previous tag automatically, so health checks are what make that safety net work.
-6. **But Docker alone doesn't make an app resilient.** The store survives an auth outage because the *architecture* allows it: the shop checks login tokens itself instead of asking auth on every request. Docker makes that architecture easy to run.
+6. Docker works with a case of getting working on different machines, easily deploying to things like VPS, and with fault tolerance/other complex mechanisms used in industry.
+- Resources
+1. https://www.docker.com/101-tutorial/ Docker 101, overview of docker in general
+2. https://docker-curriculum.com/ a tutorial for getting a webapp working with docker
+3. https://khromov.se/dockerizing-your-sveltekit-applications-a-practical-guide/ Sveltekit tutorial
+
+- Call to action
+1. Try out deploying your project to the cloud, AWS, Oracle, Google, etc.
+2. Try out the sveltekit tutorial if you want to see docker in that use.
