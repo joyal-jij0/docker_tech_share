@@ -69,6 +69,8 @@ Open <http://localhost:8080>. Demo accounts: `alice / password` and `bob / passw
 
 If you already ran `docker swarm init` before, it just says the node is already part of a swarm. That's fine.
 
+If a `dockershop` stack from an older build is still running, run `docker stack rm dockershop` before deploying. Swarm only compares tag names, so rebuilding `v1` and deploying again keeps the old `v1` containers running.
+
 > **Tip:** Building v2 live on stage only takes a few seconds. The dependency layers are cached from v1, so only the `COPY app.py` layer is rebuilt.
 
 ## Demo script
