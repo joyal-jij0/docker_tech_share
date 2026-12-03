@@ -1,7 +1,7 @@
-# Demo 2: DockerShop, where one service fails and the store stays open
+# Demo 2: DockerShop, versioned images and automatic rollback
 
 A deliberately simple store. Products and users live in hardcoded JSON files, and orders are kept in memory.
-The interesting part is how it's split into containers:
+The interesting part is how it's split into containers, and how a bad release gets undone on its own:
 
 ```
                   ┌──────────────────────────────┐
@@ -19,54 +19,135 @@ The interesting part is how it's split into containers:
        the shared TOKEN_SECRET          the shared TOKEN_SECRET
 ```
 
-The storefront header shows a live status light for each service (Shop and Auth), refreshed every 3 seconds. The catalog is only visible after logging in.
+The storefront header shows a live status light for each service, refreshed every 3 seconds.
+The Auth light also shows which **version** of the auth image is answering, for example `Auth v2`.
+The catalog is only visible after logging in.
 
-## Start it
+## Images vs. containers (the idea behind this demo)
+
+- An **image** is a read-only snapshot of the app and everything it needs. You version it with a **tag**: `dockershop-auth:v1`, `dockershop-auth:v2`, ...
+- A **container** is a running copy of an image. It's disposable: you never fix or change a running container, you ship a new image version instead.
+- **Docker Swarm** (built into Docker, enabled with one command) remembers the previous version of each service. When a new version fails its health check right after a deploy, Swarm automatically puts the previous version back.
+
+Plain `docker compose` can't do that last part, which is why this demo runs on Swarm.
+The file is still called `docker-compose.yml` and uses the same format; Swarm just reads the extra `deploy:` section.
+
+## Files you write live
+
+| File | What it does |
+| --- | --- |
+| [`web/Dockerfile`](web/Dockerfile) | nginx serving the storefront and routing `/api/*` |
+| [`shop/Dockerfile`](shop/Dockerfile) | Python + uv, runs the shop API |
+| [`auth/Dockerfile`](auth/Dockerfile) | Same as shop, plus two build arguments: `VERSION` (the label) and `AUTH_BROKEN` (the simulated bug) |
+| [`docker-compose.yml`](docker-compose.yml) | The Swarm stack: which image tag each service runs, health checks, and the rollback rules |
+
+Every line has a comment explaining it.
+
+## Before the talk (one-time setup)
+
+You need a `.env` file next to `docker-compose.yml` (it's git-ignored). It only needs one line, the secret that auth uses to sign login tokens and shop uses to verify them:
+
+```
+TOKEN_SECRET=put-something-long-and-random-here
+```
+
+Then turn on Swarm mode and build version 1 of every image:
 
 ```bash
 cd 02-ecommerce
-docker compose up -d --build
-docker compose ps
+docker swarm init                                  # makes this machine a 1-node Swarm
+
+docker build -t dockershop-web:v1  ./web
+docker build -t dockershop-shop:v1 ./shop
+docker build -t dockershop-auth:v1 ./auth          # VERSION defaults to v1
+
+docker stack deploy -c docker-compose.yml dockershop
+docker service ls                                  # all three should say 1/1
 ```
 
 Open <http://localhost:8080>. Demo accounts: `alice / password` and `bob / password`.
 
+If you already ran `docker swarm init` before, it just says the node is already part of a swarm. That's fine.
+
+> **Tip:** build v2 and v3 (the commands in Scenes 2 and 3) before the talk too, so you don't wait on builds on stage. Building them again live is still fast, because only the last layers change.
+
 ## Demo script
 
-### Scene 1: Normal day
+Keep two things visible: the browser, and a terminal in `02-ecommerce`.
 
-1. Sign up a new user, browse, and add items to the cart. Everything is green.
-2. Log in as `alice` in the browser and **stay logged in**. Alice is our "existing customer".
+### Scene 1: Normal day (v1)
 
-### Scene 2: A bad deploy breaks auth
+1. Point at the header: **Shop** and **Auth v1** are green.
+2. Sign up a new user, browse, and add items to the cart.
+3. Log in as `alice` in the browser and **stay logged in** (you'll need her in Scene 4).
 
-Someone ships a bug to the auth code. Set this in [`auth.env`](auth.env):
+### Scene 2: Ship a good update (v1 → v2)
 
-```
-AUTH_BROKEN=true
-```
-
-Then redeploy **only** the auth service:
+Build the new version. Same code, new tag, new version label:
 
 ```bash
-docker compose up -d auth
-docker compose ps        # auth shows (unhealthy) after a few seconds
-docker compose logs auth
+docker build --build-arg VERSION=v2 -t dockershop-auth:v2 ./auth
 ```
 
-On the VPS, commit and push the change instead, then run `git pull && docker compose up -d auth` on the server.
+In [`docker-compose.yml`](docker-compose.yml), change the auth image tag:
 
-- The **Auth** light turns red. Bob tries to log in and gets "Login is broken right now", so he can't see the store at all.
-- **Shop** stays green. Alice, who logged in during Scene 1, can still browse and buy things.
-- Point out that `web` and `shop` were never restarted, so their uptime in `docker compose ps` didn't reset.
-- Docker does **not** restart auth here, even though it's unhealthy. The process is still running; it just answers with errors. See Scene 4.
+```yaml
+    image: dockershop-auth:v2
+```
 
-Ship the hotfix: set `AUTH_BROKEN=false` and run `docker compose up -d auth` again.
-
-### Scene 3: The whole auth container goes down
+Redeploy. `--detach=false` makes the command show the rollout live:
 
 ```bash
-docker compose stop auth
+docker stack deploy --detach=false -c docker-compose.yml dockershop
+```
+
+- Swarm starts the v2 container **next to** v1 (`order: start-first`), waits until v2 is healthy, then removes v1.
+- The header changes from **Auth v1** to **Auth v2** without ever turning red. No downtime.
+- Only auth was touched: `docker service ls` still shows web and shop on v1.
+
+```bash
+docker service ps dockershop_auth    # v2 Running, v1 Shutdown: Swarm keeps the history
+```
+
+### Scene 3: Ship a broken update (v2 → v3) and watch it roll back
+
+Someone ships a bug. We simulate it by baking `AUTH_BROKEN=true` into the v3 image, so in that image login, signup, and the health check all fail:
+
+```bash
+docker build --build-arg VERSION=v3 --build-arg AUTH_BROKEN=true -t dockershop-auth:v3 ./auth
+```
+
+Change the tag to `dockershop-auth:v3` in `docker-compose.yml`, and deploy again:
+
+```bash
+docker stack deploy --detach=false -c docker-compose.yml dockershop
+```
+
+What happens over about 30 to 50 seconds:
+
+1. Swarm starts a v3 container next to the running v2 container.
+2. v3's health check fails twice in a row, so Docker marks it **unhealthy**. Swarm never sends it any traffic.
+3. Because that happened inside the `monitor: 30s` window, the update counts as failed, and `failure_action: rollback` kicks in.
+4. The terminal prints `rollback: update rolled back due to failure ...`.
+
+Meanwhile the browser keeps showing a green **Auth v2** the whole time. Customers never saw the broken release.
+
+Show the evidence:
+
+```bash
+docker service ps dockershop_auth
+docker service inspect dockershop_auth --format '{{.Spec.TaskTemplate.ContainerSpec.Image}} -> {{.UpdateStatus.State}}'
+docker service logs dockershop_auth 2>&1 | grep 503   # v3's failed health checks (Flask logs to stderr)
+```
+
+`docker service ps` shows v3 as `Failed`/`Shutdown` and v2 still `Running`. The inspect command prints `dockershop-auth:v2 -> rollback_completed`.
+
+**Point out the catch:** `docker-compose.yml` still says `v3`. Swarm rolled back what's *running*, not your file. If you deploy again without fixing it, you ship the bug again. Set the tag back to `v2` (or build a fixed `v4`) before the next deploy.
+
+### Scene 4: The whole auth service goes down
+
+```bash
+docker service scale dockershop_auth=0
 ```
 
 - **Auth** turns red. Nobody can sign up or log in, so new visitors are stuck on the login screen.
@@ -78,46 +159,40 @@ If the shop had to ask auth "is this user valid?" on every checkout, the outage 
 Bring it back:
 
 ```bash
-docker compose start auth
+docker service scale dockershop_auth=1
 ```
 
-### Scene 4 (optional): Self-healing with restart policies
+### What Swarm can and can't roll back automatically
 
-Every service has `restart: unless-stopped`: whenever its main process exits, Docker starts the container again. Set `ALLOW_CHAOS=true` in [`auth.env`](auth.env) and run `docker compose up -d auth`, then crash the auth process on purpose:
+Swarm only knows a release is bad if the new container **crashes** or **fails its health check** within the `monitor` window after a deploy.
 
-```bash
-curl -X POST http://localhost:8080/api/auth/crash
-docker compose ps        # watch auth come back on its own
-docker inspect -f '{{.RestartCount}}' 02-ecommerce-auth-1
-```
-
-On Windows PowerShell, use `curl.exe` instead of `curl`.
-When this is deployed on the VPS, classmates can hit the crash endpoint themselves and watch the Auth light blink red, then go green again.
-
-What Docker heals and what it doesn't:
-
-| Situation | Restarted? |
+| Situation | Rolled back automatically? |
 | --- | --- |
-| The process crashes or exits (the crash endpoint) | Yes, automatically |
-| The server reboots or the Docker daemon restarts | Yes, containers come back up |
-| You run `docker compose stop` | No, that's what "unless-stopped" means |
-| The process runs but answers with errors (`AUTH_BROKEN`) | No. Healthchecks only *label* it unhealthy; plain Docker never restarts unhealthy containers |
-| The code crashes every time it starts | It keeps restarting (with growing delays), but a restart can't fix a real bug |
+| New image fails its health check (our v3) | Yes |
+| New image crashes on startup (for example a syntax error) | Yes |
+| Any other setting changed in `docker-compose.yml` breaks it (an environment variable, a command) | Yes, Swarm versions the whole service, not just the image |
+| The bug breaks login but `/health` still says OK | No, Swarm thinks everything is fine. Roll back by hand: `docker service rollback dockershop_auth` |
+| The bug only shows up after the `monitor` window | No. Same manual rollback |
+| Someone edits files inside a running container | No, that's not a deploy, so it's not a version. Never do this; ship a new image |
+
+That's why a good health check matters: it's the only way Swarm knows "this version is broken".
 
 ### Clean up
 
 ```bash
-docker compose down
+docker stack rm dockershop       # remove the services
+docker swarm leave --force       # optional: turn Swarm mode off again
 ```
 
 ## Useful commands to show
 
 | Command | What it does |
 | --- | --- |
-| `docker compose ps` | Status and health of each container |
-| `docker compose logs -f shop` | Follow one service's logs |
-| `docker compose exec shop sh` | Open a shell *inside* a running container |
-| `docker compose up -d --build shop` | Rebuild and redeploy just one service |
+| `docker service ls` | Each service, how many containers are running, and which image tag |
+| `docker service ps dockershop_auth` | Every container auth has had, including old and failed versions |
+| `docker service logs -f dockershop_auth` | Follow one service's logs |
+| `docker service rollback dockershop_auth` | Manually go back to the previous version |
+| `docker images dockershop-auth` | All the auth versions you've built |
 | `docker stats` | Live CPU and memory usage per container |
 
 ## Deploy to an Oracle Cloud VPS
@@ -139,9 +214,14 @@ These images are multi-arch, so they work on both Ampere (ARM, free tier) and x8
    ```bash
    git clone <this-repo-url>
    cd docker_tech_share/02-ecommerce
-   nano .env    # set TOKEN_SECRET to something random
-   docker compose up -d --build
+   echo "TOKEN_SECRET=$(openssl rand -hex 32)" > .env
+   docker swarm init
+   docker build -t dockershop-web:v1  ./web
+   docker build -t dockershop-shop:v1 ./shop
+   docker build -t dockershop-auth:v1 ./auth
+   docker stack deploy -c docker-compose.yml dockershop
    ```
+   If `docker swarm init` asks you to choose an address, rerun it as `docker swarm init --advertise-addr <PRIVATE_IP>`.
 5. Open `http://<PUBLIC_IP>:8080` and share the link with the class.
 
 If the page doesn't load, the instance's own firewall may be blocking it. Oracle's Ubuntu images ship with strict iptables rules:
@@ -151,6 +231,6 @@ sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 8080 -j ACCEPT
 sudo netfilter-persistent save
 ```
 
-To serve on port 80 instead, set `WEB_PORT=80` in `.env`, open port 80 in the security list, and run `docker compose up -d` again.
+To serve on port 80 instead, change the web port to `"80:80"` in `docker-compose.yml`, open port 80 in the security list, and run `docker stack deploy -c docker-compose.yml dockershop` again.
 
-The same steps work for Demo 1: open port `8000`, then run `docker compose up -d --build` in `01-works-on-my-machine`.
+The same steps work for Demo 1, which still uses plain Docker Compose: open port `8000`, then run `docker compose up -d --build` in `01-works-on-my-machine`.

@@ -10,8 +10,8 @@ from flask import Flask, jsonify, request
 app = Flask(__name__)
 
 TOKEN_SECRET = os.environ.get("TOKEN_SECRET", "dev-secret").encode()
+APP_VERSION = os.environ.get("APP_VERSION", "dev")
 AUTH_BROKEN = os.environ.get("AUTH_BROKEN", "false").lower() == "true"
-ALLOW_CHAOS = os.environ.get("ALLOW_CHAOS", "true").lower() == "true"
 
 # Demo only: plaintext passwords, kept in memory. New signups disappear when the
 # container is recreated.
@@ -26,14 +26,15 @@ def make_token(username):
 
 @app.get("/api/auth/health")
 def health():
-    body = jsonify(service="auth", status="degraded" if AUTH_BROKEN else "ok",
+    body = jsonify(service="auth", version=APP_VERSION,
+                   status="degraded" if AUTH_BROKEN else "ok",
                    signup=not AUTH_BROKEN, login=not AUTH_BROKEN,
                    container=socket.gethostname())
     return body, (503 if AUTH_BROKEN else 200)
 
 
 def broken_response(action):
-    app.logger.error("%s failed: simulated bug (AUTH_BROKEN=true)", action)
+    app.logger.error("%s failed: simulated bug in %s (AUTH_BROKEN=true)", action, APP_VERSION)
     return jsonify(error=f"{action} is broken right now. Our engineers are on it!"), 500
 
 
@@ -72,14 +73,6 @@ def login():
         return jsonify(error="Wrong username or password"), 401
 
     return jsonify(username=username, name=user["name"], token=make_token(username))
-
-
-@app.post("/api/auth/crash")
-def crash():
-    if not ALLOW_CHAOS:
-        return jsonify(error="Chaos is disabled"), 403
-    app.logger.error("Crash requested. Exiting so Docker can restart the container.")
-    os._exit(1)
 
 
 if __name__ == "__main__":

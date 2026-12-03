@@ -1,34 +1,57 @@
-x-healthcheck: &healthcheck
-  interval: 5s
-  timeout: 3s
-  retries: 2
-  start_period: 5s
+# A Docker Swarm "stack". Swarm only runs images that are already built, so
+# build them first (see README), then deploy or redeploy with:
+#   docker stack deploy -c docker-compose.yml dockershop
 
 services:
-  # Public entrypoint: serves the storefront and routes /api/* to the right service.
+  # Public entrypoint: serves the storefront and routes /api/* to shop or auth
   web:
-    build: ./web
+    # Image to run, as name:tag (built with: docker build -t dockershop-web:v1 ./web)
+    image: dockershop-web:v1
+    # Publish port 8080 on this machine to port 80 inside the container
     ports:
-      - "${WEB_PORT:-8080}:80"
-    restart: unless-stopped
+      - "8080:80"
 
-  # Catalog + checkout. Verifies login tokens itself, never calls auth.
+  # Catalog + checkout. Verifies login tokens itself and never calls auth
   shop:
-    build: ./shop
-    environment:
-      TOKEN_SECRET: ${TOKEN_SECRET}
-    restart: unless-stopped
+    # Image to run (built with: docker build -t dockershop-shop:v1 ./shop)
+    image: dockershop-shop:v1
+    # Load TOKEN_SECRET from .env, the secret shop and auth share
+    env_file: .env
+    # How Docker decides whether the container is healthy
     healthcheck:
-      <<: *healthcheck
+      # Command run inside the container; it fails unless the health URL returns 2xx
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/api/shop/health')"]
+      # Run the check every 5 seconds
+      interval: 5s
+      # 2 failed checks in a row mark the container unhealthy
+      retries: 2
 
-  # Signup + login. This is the service we break during the demo.
+  # Signup + login. This is the service we upgrade (and break) during the demo
   auth:
-    build: ./auth
-    env_file: auth.env
-    environment:
-      TOKEN_SECRET: ${TOKEN_SECRET}
-    restart: unless-stopped
+    # Change this tag and redeploy to ship a new version: v1 -> v2 -> v3
+    image: dockershop-auth:v1
+    # Load TOKEN_SECRET from .env, the secret shop and auth share
+    env_file: .env
+    # How Docker decides whether the container is healthy
     healthcheck:
-      <<: *healthcheck
+      # Command run inside the container; it fails unless the health URL returns 2xx
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/api/auth/health')"]
+      # Run the check every 5 seconds
+      interval: 5s
+      # 2 failed checks in a row mark the container unhealthy
+      retries: 2
+    # Swarm settings: how many containers to run and how to roll out new versions
+    deploy:
+      # Run one container of auth
+      replicas: 1
+      # What to do when the image (or any setting) changes
+      update_config:
+        # Start the new version before stopping the old one, so users see no downtime
+        order: start-first
+        # Watch each new container for 30s; failing in that window fails the update
+        monitor: 30s
+        # If the update fails, automatically go back to the previous version
+        failure_action: rollback
+      # How to roll back: again bring the old version up before removing the bad one
+      rollback_config:
+        order: start-first

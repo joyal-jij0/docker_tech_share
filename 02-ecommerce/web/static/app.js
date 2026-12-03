@@ -41,6 +41,7 @@ async function refreshStatus() {
 
   setPill("status-shop", shop.ok);
   setPill("status-auth", auth.ok);
+  $("auth-version").textContent = auth.data.version || "";
 
   if (state.user && shop.ok && state.products.length === 0) loadProducts();
 }
